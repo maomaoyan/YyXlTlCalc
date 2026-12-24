@@ -1,0 +1,2032 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17251f">
+  <meta name="description" content="输入一个未来时刻，算出当下至少保留多少心力，才能靠每 8 分钟恢复 1 点的自然恢复，在目标时刻回到 600 满值。">
+  <title>心力回满计算器</title>
+  <style>
+    :root {
+      --bg: #ede9df;
+      --surface: #fbf9f4;
+      --surface-soft: #f3eee3;
+      --ink: #17241f;
+      --ink-soft: #43534b;
+      --muted: #758078;
+      --line: rgba(23, 36, 31, .12);
+      --green: #1e5b4d;
+      --green-soft: #2d7a67;
+      --gold: #e3b976;
+      --gold-soft: #f5d394;
+      --gold-ink: #946725;
+      --danger: #b6573f;
+      --number: "Bahnschrift", "DIN Alternate", "Aptos Display", "Segoe UI", sans-serif;
+      --sans: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { color-scheme: light; }
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(900px 520px at 94% -8%, rgba(208, 173, 109, .30), transparent 68%),
+        radial-gradient(850px 620px at -8% 80%, rgba(50, 124, 103, .15), transparent 70%),
+        var(--bg);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body::before {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background-image:
+        linear-gradient(rgba(23, 36, 31, .032) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(23, 36, 31, .032) 1px, transparent 1px);
+      background-size: 48px 48px;
+      -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, .8), transparent 68%);
+      mask-image: linear-gradient(to bottom, rgba(0, 0, 0, .8), transparent 68%);
+      content: "";
+      pointer-events: none;
+    }
+
+    ::selection { color: #fff; background: var(--green); }
+
+    button, input { font: inherit; }
+    button { -webkit-tap-highlight-color: transparent; }
+    button:focus-visible {
+      outline: 3px solid rgba(45, 122, 103, .35);
+      outline-offset: 3px;
+    }
+
+    .topbar, .workspace, .page-footer {
+      width: min(1240px, calc(100% - 48px));
+      margin-inline: auto;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 26px 0 20px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .brand-mark {
+      display: grid;
+      flex: 0 0 auto;
+      width: 48px;
+      height: 48px;
+      place-items: center;
+      color: var(--gold);
+      background: linear-gradient(145deg, #20342b, #12211b);
+      border: 1px solid rgba(255, 255, 255, .10);
+      border-radius: 15px;
+      box-shadow: 0 9px 22px rgba(23, 36, 31, .22), inset 0 1px 0 rgba(255, 255, 255, .12);
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: .015em;
+    }
+    .brand p { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; letter-spacing: .04em; }
+
+    .now-pill {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      flex: 0 0 auto;
+      padding: 8px 14px 8px 16px;
+      background: rgba(255, 255, 255, .52);
+      border: 1px solid rgba(255, 255, 255, .72);
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(50, 54, 46, .07);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      flex: 0 0 auto;
+      background: var(--green-soft);
+      border-radius: 50%;
+      animation: breathe 2.4s ease-in-out infinite;
+    }
+    @keyframes breathe {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(45, 122, 103, .34); }
+      50% { box-shadow: 0 0 0 5px rgba(45, 122, 103, 0); }
+    }
+    .now-copy { display: flex; align-items: baseline; gap: 8px; }
+    .now-copy small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+    .now-copy strong {
+      font-family: var(--number);
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .035em;
+    }
+    .now-date { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+    .tz-tag {
+      padding-left: 10px;
+      color: var(--green);
+      border-left: 1px solid var(--line);
+      font-family: var(--number);
+      font-size: 11px;
+      letter-spacing: .02em;
+      white-space: nowrap;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, .93fr) minmax(0, 1.07fr);
+      gap: 22px;
+      align-items: stretch;
+    }
+
+    .panel {
+      position: relative;
+      min-width: 0;
+      border-radius: 28px;
+    }
+
+    .setup {
+      display: flex;
+      flex-direction: column;
+      padding: 29px 32px 25px;
+      background: var(--surface);
+      border: 1px solid rgba(255, 255, 255, .78);
+      box-shadow: 0 24px 60px rgba(40, 47, 40, .10), 0 3px 10px rgba(40, 47, 40, .04);
+    }
+
+    .kicker {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--gold-ink);
+      font-family: var(--number);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: .12em;
+    }
+    .kicker::before { width: 18px; height: 1px; background: currentColor; content: ""; }
+    .section-title {
+      margin: 8px 0 0;
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.35;
+      letter-spacing: -.02em;
+    }
+
+    .field-group { margin-top: 24px; }
+    .field-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .field-head label { color: var(--ink); font-size: 14.5px; font-weight: 700; }
+    .hint { color: var(--muted); font-size: 11.5px; text-align: right; }
+
+    .stamina-control {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 19px;
+      margin-top: -2px;
+    }
+    .step-button {
+      display: grid;
+      width: 44px;
+      height: 44px;
+      padding: 0 0 2px;
+      place-items: center;
+      color: var(--ink);
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      box-shadow: 0 3px 8px rgba(31, 42, 35, .05);
+      cursor: pointer;
+      font-family: var(--number);
+      font-size: 25px;
+      font-weight: 400;
+      line-height: 1;
+      transition: transform .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
+    }
+    .step-button:hover {
+      color: var(--green);
+      border-color: rgba(30, 91, 77, .35);
+      box-shadow: 0 6px 13px rgba(31, 42, 35, .09);
+      transform: translateY(-1px);
+    }
+    .step-button:active { transform: scale(.94); }
+    .stamina-number {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 7px;
+      border-bottom: 2px solid transparent;
+      transition: border-color .16s ease;
+    }
+    .stamina-number:focus-within { border-bottom-color: var(--green-soft); }
+    .stamina-number input {
+      width: 128px;
+      padding: 0;
+      color: var(--ink);
+      background: transparent;
+      border: 0;
+      outline: 0;
+      font-family: var(--number);
+      font-size: 55px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.12;
+      text-align: center;
+      -moz-appearance: textfield;
+    }
+    .stamina-number input::-webkit-inner-spin-button,
+    .stamina-number input::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
+    .stamina-number span { color: var(--muted); font-family: var(--number); font-size: 14px; font-weight: 600; }
+
+    .range {
+      display: block;
+      width: 100%;
+      height: 22px;
+      margin: 7px 0 0;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .range::-webkit-slider-runnable-track {
+      height: 6px;
+      background: linear-gradient(to right, var(--green) 0%, var(--green) var(--fill, 94.67%), #ddd8ca var(--fill, 94.67%), #ddd8ca 100%);
+      border-radius: 999px;
+    }
+    .range::-webkit-slider-thumb {
+      width: 22px;
+      height: 22px;
+      margin-top: -8px;
+      background: var(--green);
+      border: 4px solid #fff;
+      border-radius: 50%;
+      box-shadow: 0 2px 8px rgba(24, 56, 47, .34);
+      cursor: grab;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .range::-moz-range-track { height: 6px; background: #ddd8ca; border-radius: 999px; }
+    .range::-moz-range-progress { height: 6px; background: var(--green); border-radius: 999px; }
+    .range::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      background: var(--green);
+      border: 4px solid #fff;
+      border-radius: 50%;
+      box-shadow: 0 2px 8px rgba(24, 56, 47, .34);
+      cursor: grab;
+    }
+    .range:focus-visible { outline: none; }
+    .range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(45, 122, 103, .22), 0 2px 8px rgba(24, 56, 47, .34); }
+    .range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px rgba(45, 122, 103, .22), 0 2px 8px rgba(24, 56, 47, .34); }
+    .scale {
+      display: flex;
+      justify-content: space-between;
+      padding: 0 2px;
+      color: var(--muted);
+      font-family: var(--number);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .input-shell {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      height: 56px;
+      padding: 0 15px;
+      color: var(--green);
+      background: var(--surface-soft);
+      border: 1px solid transparent;
+      border-radius: 16px;
+      transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+    }
+    .input-shell:focus-within {
+      background: #fff;
+      border-color: rgba(30, 91, 77, .38);
+      box-shadow: 0 0 0 3px rgba(45, 122, 103, .10);
+    }
+    .input-shell.is-invalid { border-color: rgba(182, 87, 63, .65); }
+    .input-shell > svg { flex: 0 0 auto; }
+    .input-shell input {
+      min-width: 0;
+      flex: 1 1 auto;
+      padding: 0;
+      color: var(--ink);
+      background: transparent;
+      border: 0;
+      outline: 0;
+      font-family: var(--number);
+      font-size: 23px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .055em;
+    }
+    .live-tag {
+      flex: 0 0 auto;
+      padding: 4px 8px;
+      color: var(--green);
+      background: rgba(30, 91, 77, .09);
+      border-radius: 999px;
+      font-family: var(--sans);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: .02em;
+      white-space: nowrap;
+    }
+    .field-note {
+      margin: 8px 1px 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.65;
+    }
+    .field-note b { color: var(--green); font-family: var(--number); font-size: 12.5px; letter-spacing: .035em; }
+    .field-error { margin: 7px 1px 0; color: var(--danger); font-size: 12px; line-height: 1.55; }
+
+    .target-block {
+      margin-top: 22px;
+      padding-top: 21px;
+      border-top: 1px dashed var(--line);
+    }
+    .target-block .field-head { margin-bottom: 10px; }
+    .soft-badge {
+      padding: 3px 8px;
+      color: var(--gold-ink);
+      background: rgba(227, 185, 118, .17);
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: .03em;
+      white-space: nowrap;
+    }
+    .target-shell {
+      height: 60px;
+      color: var(--gold);
+      background: linear-gradient(145deg, #1d3028, #13221c);
+      border-color: rgba(255, 255, 255, .06);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 9px 20px rgba(23, 36, 31, .15);
+    }
+    .target-shell:focus-within {
+      background: linear-gradient(145deg, #1d3028, #13221c);
+      border-color: rgba(227, 185, 118, .55);
+      box-shadow: 0 0 0 3px rgba(227, 185, 118, .16), 0 9px 20px rgba(23, 36, 31, .15);
+    }
+    .target-shell input {
+      color: #fffaf0;
+      font-size: 19px;
+      letter-spacing: .015em;
+      color-scheme: dark;
+    }
+    .target-shell input::-webkit-calendar-picker-indicator {
+      opacity: .82;
+      cursor: pointer;
+      filter: invert(82%) sepia(31%) saturate(480%) hue-rotate(348deg) brightness(101%);
+    }
+    .target-preview { color: var(--green); }
+    .target-preview.is-muted { color: var(--muted); }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .preset {
+      min-height: 34px;
+      padding: 7px 12px;
+      color: var(--ink-soft);
+      background: transparent;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.4;
+      white-space: nowrap;
+      transition: transform .16s ease, background .16s ease, border-color .16s ease, color .16s ease;
+    }
+    .preset:hover { color: var(--green); background: #fff; border-color: rgba(30, 91, 77, .32); }
+    .preset:active { transform: scale(.97); }
+    .preset.primary {
+      color: var(--green);
+      background: rgba(30, 91, 77, .075);
+      border-color: rgba(30, 91, 77, .18);
+      font-weight: 700;
+    }
+    .preset.primary:hover { background: rgba(30, 91, 77, .12); }
+
+    .rule-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-top: 24px;
+      padding-top: 19px;
+      border-top: 1px solid var(--line);
+    }
+    .rule-list { display: flex; align-items: center; gap: 24px; min-width: 0; }
+    .rule { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .rule-icon {
+      display: grid;
+      flex: 0 0 auto;
+      width: 32px;
+      height: 32px;
+      place-items: center;
+      color: var(--green);
+      background: rgba(30, 91, 77, .075);
+      border-radius: 10px;
+    }
+    .rule-copy { display: flex; flex-direction: column; gap: 1px; }
+    .rule-copy small { color: var(--muted); font-size: 10.5px; line-height: 1.45; white-space: nowrap; }
+    .rule-copy strong { color: var(--ink); font-family: var(--number), var(--sans); font-size: 12.5px; font-weight: 600; line-height: 1.45; white-space: nowrap; }
+    .sample-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+      min-height: 36px;
+      padding: 7px 10px;
+      color: var(--muted);
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: color .16s ease, background .16s ease, border-color .16s ease;
+    }
+    .sample-button:hover { color: var(--ink); background: var(--surface-soft); border-color: var(--line); }
+    .sample-button:active { transform: scale(.97); }
+
+    .result {
+      isolation: isolate;
+      display: flex;
+      flex-direction: column;
+      padding: 29px 32px 26px;
+      overflow: hidden;
+      color: #f8f5ed;
+      background:
+        radial-gradient(440px 300px at 100% 0%, rgba(227, 185, 118, .19), transparent 70%),
+        radial-gradient(440px 440px at 0% 110%, rgba(59, 137, 113, .22), transparent 72%),
+        linear-gradient(150deg, #1d3028 0%, #14241e 52%, #0f1b17 100%);
+      border: 1px solid rgba(255, 255, 255, .08);
+      box-shadow: 0 28px 60px rgba(18, 34, 27, .25), inset 0 1px 0 rgba(255, 255, 255, .08);
+    }
+    .orbit {
+      position: absolute;
+      z-index: -1;
+      top: -178px;
+      right: -142px;
+      width: 390px;
+      height: 390px;
+      border: 1px solid rgba(227, 185, 118, .14);
+      border-radius: 50%;
+      box-shadow: 0 0 0 32px rgba(227, 185, 118, .035), 0 0 0 76px rgba(227, 185, 118, .022);
+      pointer-events: none;
+    }
+    .orbit::after {
+      position: absolute;
+      top: 48px;
+      left: 49px;
+      width: 9px;
+      height: 9px;
+      background: var(--gold);
+      border-radius: 50%;
+      box-shadow: 0 0 20px rgba(245, 211, 148, .7);
+      content: "";
+    }
+    .result .kicker { color: var(--gold); }
+    .result-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 11px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.2;
+      white-space: nowrap;
+      transition: color .2s ease, background .2s ease, border-color .2s ease;
+    }
+    .status-badge::before { width: 6px; height: 6px; flex: 0 0 auto; background: currentColor; border-radius: 50%; content: ""; }
+    .status-badge.normal {
+      color: #b9ead7;
+      background: rgba(111, 204, 169, .12);
+      border-color: rgba(155, 226, 201, .23);
+    }
+    .status-badge.low {
+      color: #ffc3aa;
+      background: rgba(224, 123, 91, .12);
+      border-color: rgba(250, 160, 130, .24);
+    }
+    .status-badge.over {
+      color: #f2d39b;
+      background: rgba(227, 185, 118, .12);
+      border-color: rgba(227, 185, 118, .25);
+    }
+    .status-badge.past, .status-badge.invalid {
+      color: #d4d6cc;
+      background: rgba(255, 255, 255, .06);
+      border-color: rgba(255, 255, 255, .12);
+    }
+
+    .hero { margin-top: 24px; }
+    .hero-label {
+      margin: 0;
+      color: rgba(248, 245, 237, .62);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: .045em;
+    }
+    .hero-value {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      margin-top: 3px;
+      min-width: 0;
+    }
+    .hero-number {
+      color: var(--gold-soft);
+      font-family: var(--number);
+      font-size: clamp(90px, 8.8vw, 122px);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: .98;
+      letter-spacing: -.045em;
+      text-shadow: 0 12px 32px rgba(227, 185, 118, .10);
+      transition: color .2s ease;
+    }
+    .status-low .hero-number { color: #ffc3aa; text-shadow: none; }
+    .status-invalid .hero-number, .status-past .hero-number { color: #8e9a91; text-shadow: none; }
+    .hero-unit { color: rgba(248, 245, 237, .72); font-size: 16px; font-weight: 500; letter-spacing: .04em; white-space: nowrap; }
+    .hero-message {
+      min-height: 3.45em;
+      margin: 14px 0 0;
+      color: rgba(248, 245, 237, .83);
+      font-size: 14.5px;
+      line-height: 1.72;
+    }
+    .hero-message strong { color: #fff; font-weight: 700; }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-top: 20px;
+      padding: 18px 0;
+      border-top: 1px solid rgba(255, 255, 255, .105);
+      border-bottom: 1px solid rgba(255, 255, 255, .105);
+    }
+    .metric { min-width: 0; padding: 0 18px; border-left: 1px solid rgba(255, 255, 255, .09); }
+    .metric:first-child { padding-left: 0; border-left: 0; }
+    .metric:last-child { padding-right: 0; }
+    .metric-label { display: block; color: rgba(248, 245, 237, .58); font-size: 11.5px; line-height: 1.45; letter-spacing: .025em; }
+    .metric-value { display: flex; align-items: baseline; gap: 5px; margin-top: 8px; }
+    .metric-value strong {
+      color: #fffdf7;
+      font-family: var(--number);
+      font-size: 29px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
+    .metric-value span { color: rgba(248, 245, 237, .55); font-family: var(--number), var(--sans); font-size: 11.5px; white-space: nowrap; }
+    .metric small { display: block; min-height: 2.9em; margin-top: 5px; color: rgba(248, 245, 237, .46); font-size: 10.5px; line-height: 1.45; }
+
+    .formula-board {
+      margin-top: 19px;
+      padding: 15px 17px 6px;
+      background: rgba(255, 255, 255, .045);
+      border: 1px solid rgba(255, 255, 255, .075);
+      border-radius: 17px;
+    }
+    .formula-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 9px; }
+    .formula-head > span:first-child { color: rgba(248, 245, 237, .77); font-size: 12px; font-weight: 700; letter-spacing: .035em; }
+    .countdown-note { color: rgba(248, 245, 237, .48); font-size: 11px; white-space: nowrap; }
+    .countdown-note strong { margin-left: 5px; color: var(--gold-soft); font-family: var(--number); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+    .formula-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 37px;
+      padding: 8px 0;
+      border-top: 1px solid rgba(255, 255, 255, .055);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+    .formula-row > span { color: rgba(248, 245, 237, .53); white-space: nowrap; }
+    .formula-row > strong { color: rgba(248, 245, 237, .92); font-family: var(--number), var(--sans); font-size: 12.5px; font-weight: 600; text-align: right; }
+    .result-foot {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin-top: 14px;
+      color: rgba(248, 245, 237, .47);
+      font-size: 11px;
+      line-height: 1.65;
+    }
+    .foot-dot { width: 4px; height: 4px; flex: 0 0 auto; margin-top: 6px; background: var(--gold); border-radius: 50%; }
+
+    .stamina-shell {
+      width: min(1240px, calc(100% - 48px));
+      margin: 22px auto 0;
+      padding: 29px 32px 30px;
+      background: var(--surface);
+      border: 1px solid rgba(255, 255, 255, .78);
+      box-shadow: 0 24px 60px rgba(40, 47, 40, .10), 0 3px 10px rgba(40, 47, 40, .04);
+    }
+    .stamina-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+    }
+    .stamina-rules { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+    .stamina-rule {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 8px 11px;
+      color: var(--ink-soft);
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+    .stamina-rule strong { color: var(--green); font-family: var(--number), var(--sans); font-size: 12.5px; font-weight: 600; }
+    .stamina-rule i { width: 6px; height: 6px; margin-right: 3px; background: var(--green-soft); border-radius: 50%; box-shadow: 0 0 0 4px rgba(45, 122, 103, .10); }
+
+    .stamina-body {
+      display: grid;
+      grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
+      gap: 32px;
+      align-items: stretch;
+      margin-top: 24px;
+    }
+    .stamina-controls { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+    .stamina-edit {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      margin-top: -2px;
+    }
+    .stamina-number.compact input { width: 148px; font-size: 47px; }
+    .stamina-number.compact span { font-size: 13px; }
+    .text-reset {
+      padding: 4px 2px;
+      color: var(--green);
+      background: transparent;
+      border: 0;
+      border-bottom: 1px dashed rgba(30, 91, 77, .32);
+      cursor: pointer;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.4;
+      white-space: nowrap;
+      transition: color .16s ease, border-color .16s ease;
+    }
+    .text-reset:hover { color: var(--ink); border-bottom-color: var(--ink); }
+    .shared-target-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 22px;
+      padding: 15px 16px;
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      transition: opacity .16s ease;
+    }
+    .shared-target-card.is-muted { opacity: .72; }
+    .shared-target-icon {
+      display: grid;
+      flex: 0 0 auto;
+      width: 38px;
+      height: 38px;
+      place-items: center;
+      color: var(--green);
+      background: rgba(30, 91, 77, .09);
+      border-radius: 12px;
+    }
+    .shared-target-copy { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+    .shared-target-copy small { color: var(--gold-ink); font-size: 10.5px; font-weight: 700; line-height: 1.45; letter-spacing: .035em; }
+    .shared-target-copy strong { color: var(--ink); font-family: var(--number), var(--sans); font-size: 15px; font-weight: 600; line-height: 1.45; letter-spacing: .005em; }
+    .shared-target-copy span { color: var(--muted); font-size: 10.5px; line-height: 1.55; }
+    .shared-target-edit {
+      flex: 0 0 auto;
+      min-height: 34px;
+      padding: 6px 10px;
+      color: var(--green);
+      background: #fff;
+      border: 1px solid rgba(30, 91, 77, .17);
+      border-radius: 10px;
+      box-shadow: 0 2px 6px rgba(30, 54, 45, .05);
+      cursor: pointer;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: transform .16s ease, background .16s ease, border-color .16s ease;
+    }
+    .shared-target-edit:hover { background: #f5fbf8; border-color: rgba(30, 91, 77, .35); transform: translateY(-1px); }
+    .shared-target-edit:active { transform: scale(.97); }
+
+    .stamina-reminder {
+      position: relative;
+      isolation: isolate;
+      min-width: 0;
+      padding: 23px 26px 19px;
+      overflow: hidden;
+      color: #f8f5ed;
+      background:
+        radial-gradient(360px 250px at 100% 0%, rgba(128, 211, 186, .19), transparent 70%),
+        radial-gradient(320px 300px at 0% 110%, rgba(227, 185, 118, .10), transparent 72%),
+        linear-gradient(145deg, #1c332b 0%, #12251e 55%, #0e1d18 100%);
+      border: 1px solid rgba(255, 255, 255, .08);
+      border-radius: 22px;
+      box-shadow: 0 18px 36px rgba(18, 34, 27, .18), inset 0 1px 0 rgba(255, 255, 255, .07);
+    }
+    .stamina-reminder::after {
+      position: absolute;
+      z-index: -1;
+      top: -105px;
+      right: -78px;
+      width: 235px;
+      height: 235px;
+      border: 1px solid rgba(164, 224, 205, .13);
+      border-radius: 50%;
+      box-shadow: 0 0 0 26px rgba(164, 224, 205, .032), 0 0 0 56px rgba(164, 224, 205, .018);
+      content: "";
+    }
+    .stamina-reminder-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .reminder-label { color: rgba(248, 245, 237, .65); font-size: 13.5px; font-weight: 500; letter-spacing: .045em; }
+    .stamina-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+    .stamina-badge::before { width: 6px; height: 6px; flex: 0 0 auto; background: currentColor; border-radius: 50%; content: ""; }
+    .state-ok .stamina-badge { color: #b9ead7; background: rgba(111, 204, 169, .12); border-color: rgba(155, 226, 201, .23); }
+    .state-over .stamina-badge { color: #f5cf9c; background: rgba(227, 185, 118, .12); border-color: rgba(227, 185, 118, .25); }
+    .state-warn .stamina-badge { color: #ffc3aa; background: rgba(224, 123, 91, .12); border-color: rgba(250, 160, 130, .24); }
+    .state-muted .stamina-badge { color: #d4d6cc; background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
+    .reminder-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-top: 5px; }
+    .reminder-value strong {
+      color: #b4e6d4;
+      font-family: var(--number);
+      font-size: clamp(70px, 7vw, 94px);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.02;
+      letter-spacing: -.04em;
+      text-shadow: 0 12px 30px rgba(128, 211, 186, .10);
+    }
+    .state-over .reminder-value strong { color: var(--gold-soft); text-shadow: 0 12px 30px rgba(227, 185, 118, .10); }
+    .state-warn .reminder-value strong { color: #ffc3aa; text-shadow: none; }
+    .state-muted .reminder-value strong { color: #8e9a91; text-shadow: none; }
+    .reminder-value > span { color: rgba(248, 245, 237, .72); font-size: 15.5px; font-weight: 500; letter-spacing: .035em; white-space: nowrap; }
+    .stamina-message {
+      min-height: 3.3em;
+      margin: 12px 0 0;
+      color: rgba(248, 245, 237, .84);
+      font-size: 14px;
+      line-height: 1.7;
+    }
+    .stamina-message strong { color: #fff; font-weight: 700; }
+    .stamina-stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-top: 17px;
+      padding: 15px 0;
+      border-top: 1px solid rgba(255, 255, 255, .105);
+      border-bottom: 1px solid rgba(255, 255, 255, .105);
+    }
+    .stamina-stat { min-width: 0; padding: 0 17px; border-left: 1px solid rgba(255, 255, 255, .09); }
+    .stamina-stat:first-child { padding-left: 0; border-left: 0; }
+    .stamina-stat:last-child { padding-right: 0; }
+    .stamina-stat > span { display: block; color: rgba(248, 245, 237, .56); font-size: 11px; line-height: 1.45; white-space: nowrap; }
+    .stamina-stat > div { display: flex; align-items: baseline; gap: 4px; margin-top: 5px; }
+    .stamina-stat strong { color: #fffdf7; font-family: var(--number); font-size: 25px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; }
+    .stamina-stat small { color: rgba(248, 245, 237, .5); font-family: var(--number), var(--sans); font-size: 10.5px; white-space: nowrap; }
+    .stamina-times {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 7px 18px;
+      margin-top: 13px;
+      color: rgba(248, 245, 237, .5);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .stamina-times strong { margin-left: 3px; color: var(--gold-soft); font-family: var(--number), var(--sans); font-size: 11.5px; font-weight: 600; }
+    .stamina-foot { margin: 10px 0 0; color: rgba(248, 245, 237, .4); font-size: 10.5px; line-height: 1.65; }
+
+    .page-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 20px;
+      flex-wrap: wrap;
+      padding: 18px 4px 26px;
+      color: #788179;
+      font-size: 11.5px;
+      line-height: 1.65;
+    }
+
+    @media (max-width: 1080px) {
+      .topbar, .workspace, .stamina-shell, .page-footer { width: min(760px, calc(100% - 40px)); }
+      .workspace { grid-template-columns: minmax(0, 1fr); }
+      .stamina-body { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+      .hero-number { font-size: 112px; }
+      .page-footer { justify-content: flex-start; }
+      .tz-tag { display: none; }
+    }
+
+    @media (max-width: 620px) {
+      .topbar, .workspace, .stamina-shell, .page-footer { width: min(100% - 28px, 760px); }
+      .topbar { align-items: flex-start; gap: 10px; padding: 17px 0 15px; }
+      .brand { gap: 11px; }
+      .brand-mark { width: 42px; height: 42px; border-radius: 13px; }
+      .brand h1 { font-size: 19px; }
+      .brand p { margin-top: 2px; font-size: 10.5px; }
+      .now-pill { gap: 7px; padding: 7px 10px; }
+      .now-copy small, .now-date { display: none; }
+      .now-copy strong { font-size: 13px; }
+      .panel { border-radius: 24px; }
+      .setup, .result, .stamina-shell { padding: 23px 20px 21px; }
+      .section-title { font-size: 23px; }
+      .field-group { margin-top: 21px; }
+      .field-head { align-items: flex-end; gap: 8px; }
+      .hint { font-size: 10.5px; }
+      .stamina-control { gap: 15px; }
+      .stamina-number input { width: 112px; font-size: 51px; }
+      .input-shell { padding-inline: 13px; }
+      .target-shell input { font-size: 17.5px; }
+      .presets { gap: 8px; }
+      .preset { padding-inline: 14px; }
+      .rule-strip { align-items: flex-start; flex-direction: column; gap: 11px; margin-top: 21px; }
+      .rule-list { gap: 19px; }
+      .sample-button { align-self: flex-end; margin-top: -5px; }
+      .result-head { align-items: center; }
+      .hero { margin-top: 21px; }
+      .hero-number { font-size: clamp(80px, 25vw, 108px); }
+      .hero-unit { font-size: 14px; }
+      .hero-message { min-height: 0; font-size: 14px; }
+      .formula-head { align-items: flex-start; flex-direction: column; gap: 3px; padding-bottom: 9px; }
+      .formula-row { flex-wrap: wrap; gap: 3px 10px; padding: 9px 0; }
+      .formula-row > strong { margin-left: auto; }
+      .stamina-head { align-items: flex-start; flex-direction: column; gap: 14px; }
+      .stamina-rules { justify-content: flex-start; gap: 6px; }
+      .stamina-body { gap: 20px; margin-top: 21px; }
+      .stamina-edit { gap: 13px; }
+      .stamina-number.compact input { width: 136px; font-size: 44px; }
+      .stamina-reminder { padding: 21px 20px 18px; border-radius: 20px; }
+      .stamina-message { min-height: 0; font-size: 13.5px; }
+      .stamina-stats { padding: 13px 0; }
+      .stamina-stat { padding-inline: 10px; }
+      .stamina-stat strong { font-size: 22px; }
+      .stamina-times { gap: 6px 12px; }
+      .page-footer { padding: 17px 2px 22px; flex-direction: column; gap: 3px; }
+    }
+
+    @media (max-width: 480px) {
+      .metrics { grid-template-columns: minmax(0, 1fr); padding: 3px 0; }
+      .metric {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 2px 12px;
+        padding: 12px 0;
+        border-top: 1px solid rgba(255, 255, 255, .075);
+        border-left: 0;
+      }
+      .metric:first-child { border-top: 0; }
+      .metric-value { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; text-align: right; }
+      .metric-value strong { font-size: 26px; }
+      .metric small { grid-column: 1; min-height: 0; margin-top: 0; }
+      .stamina-stats { grid-template-columns: minmax(0, 1fr); padding: 3px 0; }
+      .stamina-stat {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 0;
+        border-top: 1px solid rgba(255, 255, 255, .075);
+        border-left: 0;
+      }
+      .stamina-stat:first-child { border-top: 0; }
+      .stamina-stat > div { margin-top: 0; }
+      .stamina-stat strong { font-size: 24px; }
+    }
+
+    @media (max-width: 360px) {
+      .brand h1 { font-size: 18px; }
+      .now-pill { padding-inline: 9px; }
+      .setup, .result, .stamina-shell { padding-inline: 17px; }
+      .hint { max-width: 120px; }
+      .stamina-control { gap: 11px; }
+      .step-button { width: 40px; height: 40px; }
+      .stamina-number input { width: 96px; font-size: 47px; }
+      .stamina-edit { gap: 9px; }
+      .stamina-number.compact input { width: 126px; font-size: 41px; }
+      .stamina-reminder { padding: 19px 16px 17px; }
+      .stamina-rule { padding-inline: 8px; font-size: 11px; }
+      .rule-list { gap: 14px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M15 3.2C21.517 3.2 26.8 8.483 26.8 15c0 6.517-5.283 11.8-11.8 11.8C8.483 26.8 3.2 21.517 3.2 15" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+          <path d="M15 8.1a6.9 6.9 0 1 1-6.712 5.305" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" opacity=".48"/>
+          <circle cx="15" cy="15" r="2.4" fill="currentColor"/>
+        </svg>
+      </div>
+      <div>
+        <h1>心力回满计算器</h1>
+        <p>算好此刻，准点满格。</p>
+      </div>
+    </div>
+    <div class="now-pill" aria-label="当前本机时间">
+      <span class="live-dot" aria-hidden="true"></span>
+      <div class="now-copy"><small>此刻</small><strong id="liveClock">--:--:--</strong></div>
+      <span class="now-date" id="liveDate"></span>
+      <span class="tz-tag" id="zoneLabel"></span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="panel setup" aria-labelledby="setupTitle">
+      <div>
+        <span class="kicker">01 / 设定条件</span>
+        <h2 class="section-title" id="setupTitle">从此刻，到想回满的时刻</h2>
+      </div>
+
+      <form id="plannerForm" novalidate autocomplete="off">
+        <div class="field-group">
+          <div class="field-head">
+            <label for="currentInput">此刻心力</label>
+            <span class="hint">拖动滑杆，或直接输入</span>
+          </div>
+          <div class="stamina-control">
+            <button class="step-button" type="button" data-adjust="-1" aria-label="心力减一">−</button>
+            <div class="stamina-number">
+              <input id="currentInput" type="number" min="0" max="600" step="1" inputmode="numeric" value="568" aria-describedby="currentScaleEnd">
+              <span>/ 600</span>
+            </div>
+            <button class="step-button" type="button" data-adjust="1" aria-label="心力加一">+</button>
+          </div>
+          <input class="range" id="currentRange" type="range" min="0" max="600" step="1" value="568" aria-label="拖动调整当前心力">
+          <div class="scale"><span>0</span><span>300</span><span id="currentScaleEnd">600 · 满值</span></div>
+        </div>
+
+        <div class="field-group">
+          <div class="field-head">
+            <label for="nextTickInput">距下次恢复还有</label>
+            <span class="hint">照抄游戏里的「下一点恢复」</span>
+          </div>
+          <div class="input-shell" id="nextTickShell">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="10" cy="10.5" r="6.6" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M10 7.2v3.6l2.35 1.35M8.4 2h3.2M10 2v2.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <input id="nextTickInput" type="text" value="00:02:17" maxlength="9" spellcheck="false" inputmode="text" aria-label="距离下一次恢复还有多久，格式为时分秒" aria-describedby="nextTickNote tickError">
+            <span class="live-tag">实时倒数</span>
+          </div>
+          <p class="field-note" id="nextTickNote">格式 <b>时:分:秒</b>，也可以填 <b>分:秒</b>。到点后自动从 <b>08:00</b> 重新倒数，并恢复 1 点心心。</p>
+          <p class="field-error" id="tickError" role="alert" hidden>请输入 00:00:01 到 00:08:00 之间的时间。</p>
+        </div>
+
+        <div class="target-block">
+          <div class="field-head">
+            <label for="targetInput">共同目标时刻</label>
+            <span class="soft-badge">心力 · 体力共用</span>
+          </div>
+          <div class="input-shell target-shell">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="2.8" y="4.2" width="14.4" height="13" rx="2.6" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M6.3 2.5v3.3M13.7 2.5v3.3M3.2 8h13.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              <rect x="6.3" y="10.7" width="2.3" height="2.3" rx=".55" fill="currentColor"/>
+            </svg>
+            <input id="targetInput" type="datetime-local" step="1" aria-describedby="targetPreview targetPresets">
+          </div>
+          <p class="field-note target-preview" id="targetPreview"></p>
+          <div class="presets" id="targetPresets" role="group" aria-label="快捷设定目标时刻">
+            <button class="preset primary" type="button" data-preset="full">自然回满时刻</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="rule-strip">
+        <div class="rule-list" aria-label="计算规则">
+          <div class="rule">
+            <span class="rule-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                <path d="M9 2.4a6.6 6.6 0 1 1-5.7 3.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                <path d="M3 2.5v3.4h3.4M9 5.7V9l2.15 1.35" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <div class="rule-copy"><small>自然恢复</small><strong>每 8 分钟 +1</strong></div>
+          </div>
+          <div class="rule">
+            <span class="rule-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                <path d="M9 15.2c2.8-2.05 4.45-4.1 4.45-6.6a4.45 4.45 0 0 0-8.9 0c0 2.5 1.65 4.55 4.45 6.6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                <path d="M9 4.6v3.55l1.8 1.05" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <div class="rule-copy"><small>心力上限</small><strong>600 点满值</strong></div>
+          </div>
+        </div>
+        <button class="sample-button" type="button" id="resetSample" title="恢复为截图样例：568 点、距下次恢复 00:02:17">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M12 5.3A5.4 5.4 0 1 0 12 8.7M12 2.3v3.2H8.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          样例初值
+        </button>
+      </div>
+    </section>
+
+    <section class="panel result status-normal" id="resultPanel" aria-labelledby="resultTitle">
+      <div class="orbit" aria-hidden="true"></div>
+      <div class="result-head">
+        <span class="kicker" id="resultTitle">02 / 当下结论</span>
+        <div class="status-badge normal" id="statusBadge" role="status">心力保留正常</div>
+      </div>
+
+      <div class="hero">
+        <p class="hero-label">现在至多保留</p>
+        <div class="hero-value">
+          <span class="hero-number" id="heroNumber">568</span>
+          <span class="hero-unit" id="heroUnit">点心心</span>
+        </div>
+        <p class="hero-message" id="heroMessage"></p>
+      </div>
+
+      <div class="metrics" aria-label="计算结果摘要">
+        <div class="metric">
+          <span class="metric-label">最多可自由使用</span>
+          <div class="metric-value"><strong id="usableValue">0</strong><span>点</span></div>
+          <small id="usableHint"></small>
+        </div>
+        <div class="metric">
+          <span class="metric-label">目标时刻预计</span>
+          <div class="metric-value"><strong id="targetValue">600</strong><span>/ 600</span></div>
+          <small id="targetHint"></small>
+        </div>
+      </div>
+
+      <div class="formula-board">
+        <div class="formula-head">
+          <span>计算明细</span>
+          <span class="countdown-note">距目标 <strong id="countdownValue">04:10:17</strong></span>
+        </div>
+        <div class="formula-row"><span>目标前可恢复</span><strong id="recoveryDetail"></strong></div>
+        <div class="formula-row"><span>目标后补满还需</span><strong id="afterTargetDetail"></strong></div>
+        <div class="formula-row"><span>最早自然回满</span><strong id="earliestDetail"></strong></div>
+      </div>
+
+      <div class="result-foot">
+        <span class="foot-dot" aria-hidden="true"></span>
+        <span id="footNote"></span>
+      </div>
+    </section>
+  </main>
+
+  <section class="panel stamina-shell" aria-labelledby="staminaTitle">
+    <div class="stamina-head">
+      <div>
+        <span class="kicker">03 / 体力提醒</span>
+        <h2 class="section-title" id="staminaTitle">每日 5 点的体力，也留好余量。</h2>
+      </div>
+      <div class="stamina-rules" aria-label="体力恢复规则">
+        <span class="stamina-rule"><i aria-hidden="true"></i>每日 <strong>05:00</strong> 上线领取</span>
+        <span class="stamina-rule">每次 <strong>+450</strong> 点</span>
+        <span class="stamina-rule">上限 <strong>2,500</strong> 点</span>
+      </div>
+    </div>
+
+    <div class="stamina-body">
+      <div class="stamina-controls">
+        <div class="stamina-field">
+          <div class="field-head">
+            <label for="staminaInput">此刻体力</label>
+            <button class="text-reset" type="button" id="resetStaminaSample">恢复样例 1,100</button>
+          </div>
+          <div class="stamina-edit">
+            <button class="step-button" type="button" data-stamina-adjust="-50" aria-label="体力减五十">−</button>
+            <div class="stamina-number compact">
+              <input id="staminaInput" type="number" min="0" max="2500" step="1" inputmode="numeric" value="1100" aria-describedby="staminaScaleEnd">
+              <span>/ 2500</span>
+            </div>
+            <button class="step-button" type="button" data-stamina-adjust="50" aria-label="体力加五十">+</button>
+          </div>
+          <input class="range" id="staminaRange" type="range" min="0" max="2500" step="1" value="1100" aria-label="拖动调整当前体力">
+          <div class="scale"><span>0</span><span>1,250</span><span id="staminaScaleEnd">2,500 · 满值</span></div>
+        </div>
+
+        <div class="shared-target-card" id="sharedTargetCard">
+          <span class="shared-target-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+              <rect x="2.8" y="4.2" width="14.4" height="13" rx="2.6" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M6.3 2.5v3.3M13.7 2.5v3.3M3.2 8h13.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              <path d="M7 12.1l2 2 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <div class="shared-target-copy">
+            <small>共同目标时刻 · 与心力共用</small>
+            <strong id="sharedTargetDisplay"></strong>
+            <span id="sharedTargetHint">只在上方设定一次，心力与体力按同一时刻同步计算。</span>
+          </div>
+          <button class="shared-target-edit" type="button" id="goToTarget">修改 ↑</button>
+        </div>
+      </div>
+
+      <div class="stamina-reminder state-over" id="staminaReminder" aria-label="体力保留提醒">
+        <div class="stamina-reminder-top">
+          <span class="reminder-label">现在至多保留</span>
+          <span class="stamina-badge" id="staminaBadge">需消耗 400 点</span>
+        </div>
+        <div class="reminder-value">
+          <strong id="staminaAtMost">700</strong>
+          <span>点体力</span>
+        </div>
+        <p class="stamina-message" id="staminaMessage" role="status"></p>
+        <div class="stamina-stats">
+          <div class="stamina-stat">
+            <span>当前体力</span>
+            <div><strong id="staminaCurrentValue">1,100</strong><small>/ 2,500</small></div>
+          </div>
+          <div class="stamina-stat">
+            <span>目标时刻预计</span>
+            <div><strong id="staminaPredictedValue">2,500</strong><small>/ 2,500</small></div>
+          </div>
+        </div>
+        <div class="stamina-times">
+          <span>下次领取 <strong id="staminaNextClaim"></strong></span>
+          <span>最早回满 <strong id="staminaFullAt"></strong></span>
+        </div>
+        <p class="stamina-foot">按每天 05:00 准时上线领取估算；每次领取 +450 点，超过 2,500 的部分不累计。</p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="page-footer">
+    <span>离线可用 · 所有计算只在本机完成</span>
+  </footer>
+
+  <noscript>
+    <p style="width:min(720px,calc(100% - 32px));margin:24px auto;padding:16px;background:#fff4e5;border:1px solid #d7a86e;border-radius:12px;">请在浏览器中启用 JavaScript 后使用计算器。</p>
+  </noscript>
+
+  <script id="recovery-core">
+    (function (root, factory) {
+      var api = factory();
+      if (typeof module === 'object' && module.exports) module.exports = api;
+      else root.RecoveryCore = api;
+    })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+      'use strict';
+
+      var RULES = Object.freeze({ max: 600, intervalSeconds: 480, recoveryPerTick: 1, normalWindowSeconds: 7200 });
+      var STAMINA_RULES = Object.freeze({ max: 2500, gainPerClaim: 450, resetHour: 5, resetMinute: 0 });
+
+      function clamp(value, min, max) {
+        return Math.min(max, Math.max(min, value));
+      }
+
+      function parseCountdown(raw) {
+        if (typeof raw !== 'string') return null;
+        var text = raw.trim();
+        var parts;
+        if (/^\d{1,4}$/.test(text)) {
+          var rawSeconds = Number(text);
+          return rawSeconds >= 0 && rawSeconds <= RULES.intervalSeconds ? rawSeconds : null;
+        } else if (/^\d{1,3}:\d{1,2}$/.test(text)) {
+          parts = [0, Number(text.split(':')[0]), Number(text.split(':')[1])];
+        } else if (/^\d{1,3}:\d{1,2}:\d{1,2}$/.test(text)) {
+          parts = text.split(':').map(Number);
+        } else {
+          return null;
+        }
+        if (parts[1] > 59 || parts[2] > 59) return null;
+        var total = parts[0] * 3600 + parts[1] * 60 + parts[2];
+        return total >= 0 && total <= RULES.intervalSeconds ? total : null;
+      }
+
+      function formatCountdown(totalSeconds) {
+        var safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+        var hours = Math.floor(safe / 3600);
+        var minutes = Math.floor((safe % 3600) / 60);
+        var seconds = safe % 60;
+        return [hours, minutes, seconds].map(function (part) {
+          return String(part).padStart(2, '0');
+        }).join(':');
+      }
+
+      function parseLocalInput(text) {
+        if (typeof text !== 'string') return null;
+        var match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(text.trim());
+        if (!match) return null;
+        var year = Number(match[1]);
+        var month = Number(match[2]);
+        var day = Number(match[3]);
+        var hour = Number(match[4]);
+        var minute = Number(match[5]);
+        var second = Number(match[6] || 0);
+        var date = new Date(year, month - 1, day, hour, minute, second, 0);
+        if (
+          date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day ||
+          date.getHours() !== hour || date.getMinutes() !== minute || date.getSeconds() !== second
+        ) return null;
+        return date.getTime();
+      }
+
+      function formatLocalInput(ms) {
+        var date = new Date(ms);
+        if (!Number.isFinite(date.getTime())) return '';
+        var pad = function (number) { return String(number).padStart(2, '0'); };
+        return String(date.getFullYear()).padStart(4, '0') + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
+          'T' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+      }
+
+      /**
+       * Advance a snapshot of the recovery clock without mutating the input.
+       * Every complete interval crossed produces one recovery point, capped at max.
+       */
+      function advanceClock(snapshot, nowMs, options) {
+        var rules = options || RULES;
+        var intervalMs = rules.intervalSeconds * 1000;
+        var elapsedMs = nowMs - snapshot.anchorMs;
+        if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) {
+          return { anchorMs: snapshot.anchorMs, current: snapshot.current, nextMs: snapshot.nextMs };
+        }
+        var ticks = 0;
+        var nextMs = snapshot.nextMs;
+        if (elapsedMs >= snapshot.nextMs) {
+          ticks = Math.floor((elapsedMs - snapshot.nextMs) / intervalMs) + 1;
+          var offsetInCurrentInterval = elapsedMs - (snapshot.nextMs + (ticks - 1) * intervalMs);
+          nextMs = intervalMs - offsetInCurrentInterval;
+        } else {
+          nextMs = snapshot.nextMs - elapsedMs;
+        }
+        return {
+          anchorMs: nowMs,
+          current: Math.min(rules.max, snapshot.current + ticks * rules.recoveryPerTick),
+          nextMs: nextMs
+        };
+      }
+
+      function nextStaminaClaimMs(nowMs, rules) {
+        var options = rules || STAMINA_RULES;
+        var date = new Date(nowMs);
+        var candidate = new Date(
+          date.getFullYear(), date.getMonth(), date.getDate(),
+          options.resetHour, options.resetMinute || 0, 0, 0
+        );
+        if (candidate.getTime() <= nowMs) {
+          candidate = new Date(
+            date.getFullYear(), date.getMonth(), date.getDate() + 1,
+            options.resetHour, options.resetMinute || 0, 0, 0
+          );
+        }
+        return candidate.getTime();
+      }
+
+      function staminaClaimAtOffset(firstClaimMs, offsetDays, rules) {
+        var options = rules || STAMINA_RULES;
+        var date = new Date(firstClaimMs);
+        return new Date(
+          date.getFullYear(), date.getMonth(), date.getDate() + offsetDays,
+          options.resetHour, options.resetMinute || 0, 0, 0
+        ).getTime();
+      }
+
+      /** 体力按每日 05:00 上线领取估算；跨过 05:00 时自动加上 450 点并封顶。 */
+      function advanceStaminaClock(snapshot, nowMs, options) {
+        var rules = options || STAMINA_RULES;
+        if (!Number.isFinite(nowMs - snapshot.anchorMs) || nowMs <= snapshot.anchorMs) {
+          return { anchorMs: snapshot.anchorMs, current: snapshot.current };
+        }
+        var current = snapshot.current;
+        var cursor = snapshot.anchorMs;
+        var nextClaimMs = nextStaminaClaimMs(cursor, rules);
+        while (nextClaimMs <= nowMs) {
+          current = Math.min(rules.max, current + rules.gainPerClaim);
+          cursor = nextClaimMs;
+          nextClaimMs = nextStaminaClaimMs(cursor, rules);
+        }
+        return { anchorMs: nowMs, current: current };
+      }
+
+      function staminaFullAtMs(nowMs, current, rules) {
+        var options = rules || STAMINA_RULES;
+        var stamina = clamp(Math.round(Number(current) || 0), 0, options.max);
+        if (stamina >= options.max) return nowMs;
+        var needed = Math.ceil((options.max - stamina) / options.gainPerClaim);
+        return staminaClaimAtOffset(nextStaminaClaimMs(nowMs, options), needed - 1, options);
+      }
+
+      function calculateStaminaPlan(input) {
+        var rules = input.rules || STAMINA_RULES;
+        var nowMs = Math.floor(input.nowMs / 1000) * 1000;
+        var current = clamp(Math.round(Number(input.current) || 0), 0, rules.max);
+        var nextClaimMs = nextStaminaClaimMs(nowMs, rules);
+        var hasTarget = Number.isFinite(input.targetMs);
+        var diffMs = hasTarget ? input.targetMs - nowMs : NaN;
+        var future = hasTarget && diffMs > 0;
+        var claims = 0;
+        if (future && input.targetMs >= nextClaimMs) {
+          var first = new Date(nextClaimMs);
+          var target = new Date(input.targetMs);
+          var firstDay = Math.floor(Date.UTC(first.getFullYear(), first.getMonth(), first.getDate()) / 86400000);
+          var targetDay = Math.floor(Date.UTC(target.getFullYear(), target.getMonth(), target.getDate()) / 86400000);
+          claims = Math.max(0, targetDay - firstDay + 1);
+        }
+        var recoverableTotal = claims * rules.gainPerClaim;
+        var rawForecast = current + recoverableTotal;
+        var predicted = Math.min(rules.max, rawForecast);
+        var atMostReserve = Math.max(0, rules.max - recoverableTotal);
+        var usable = Math.max(0, current - atMostReserve);
+        var overflowBy = Math.max(0, rawForecast - rules.max);
+        var gap = Math.max(0, rules.max - predicted);
+        var claimsToFullFromZero = Math.ceil(rules.max / rules.gainPerClaim);
+        var claimsToFullFromNow = current >= rules.max ? 0 : Math.ceil((rules.max - current) / rules.gainPerClaim);
+        var earliestFullMs = claimsToFullFromNow === 0
+          ? nowMs
+          : staminaClaimAtOffset(nextClaimMs, claimsToFullFromNow - 1, rules);
+        var status;
+        if (!hasTarget) status = 'invalid';
+        else if (!future) status = 'past';
+        else if (rawForecast > rules.max) status = 'over';
+        else status = 'ok';
+        return {
+          status: status,
+          future: future,
+          secondsLeft: future ? Math.floor(diffMs / 1000) : 0,
+          nextClaimMs: nextClaimMs,
+          claims: claims,
+          recoverableTotal: recoverableTotal,
+          rawForecast: rawForecast,
+          predicted: predicted,
+          atMostReserve: atMostReserve,
+          usable: usable,
+          overflowBy: overflowBy,
+          gap: gap,
+          canAvoidOverflow: overflowBy > 0 && usable >= overflowBy,
+          fillsBeforeTarget: future && claims > claimsToFullFromZero,
+          claimsToFullFromZero: claimsToFullFromZero,
+          claimsToFullFromNow: claimsToFullFromNow,
+          earliestFullMs: earliestFullMs,
+          current: current
+        };
+      }
+
+      /**
+       * Calculate the reservation plan for a target instant.
+       * A recovery landing exactly on targetMs counts as available at the target.
+       */
+      function calculatePlan(input) {
+        var rules = input.rules || RULES;
+        var nowMs = Math.floor(input.nowMs / 1000) * 1000;
+        var intervalMs = rules.intervalSeconds * 1000;
+        var current = clamp(Math.round(Number(input.current) || 0), 0, rules.max);
+        var nextSeconds = Math.min(rules.intervalSeconds, Math.max(1, Math.floor(input.nextMs / 1000)));
+        var hasTarget = Number.isFinite(input.targetMs);
+        var diffMs = hasTarget ? input.targetMs - nowMs : NaN;
+        var future = hasTarget && diffMs > 0;
+        var secondsLeft = future ? Math.floor(diffMs / 1000) : 0;
+        var ticks = 0;
+        if (future) {
+          ticks = secondsLeft < nextSeconds ? 0 : Math.floor((secondsLeft - nextSeconds) / rules.intervalSeconds) + 1;
+        }
+        var recoverableTotal = ticks * rules.recoveryPerTick;
+        var ticksToFullFromZero = Math.ceil(rules.max / rules.recoveryPerTick);
+        var reserve = Math.max(0, rules.max - recoverableTotal);
+        var rawForecast = current + recoverableTotal;
+        var predicted = Math.min(rules.max, rawForecast);
+        var usable = Math.max(0, current - reserve);
+        var overflowBy = Math.max(0, rawForecast - rules.max);
+        var gap = Math.max(0, rules.max - predicted);
+        var ticksToFullFromNow = current >= rules.max ? 0 : Math.ceil((rules.max - current) / rules.recoveryPerTick);
+        var earliestFullMs = ticksToFullFromNow === 0
+          ? nowMs
+          : nowMs + nextSeconds * 1000 + (ticksToFullFromNow - 1) * intervalMs;
+
+        // 目标时刻之后，下一次恢复还要等多久；目标恰好落在恢复点时为完整 8 分钟。
+        var nextAfterTargetMs = 0;
+        if (future) {
+          if (ticks === 0) {
+            nextAfterTargetMs = input.nextMs - diffMs;
+          } else {
+            var lastTickBeforeTargetMs = input.nextMs + (ticks - 1) * intervalMs;
+            nextAfterTargetMs = intervalMs - (diffMs - lastTickBeforeTargetMs);
+          }
+        }
+        var ticksAfterTargetToFull = gap === 0 ? 0 : Math.ceil(gap / rules.recoveryPerTick);
+        var msAfterTargetToFull = ticksAfterTargetToFull === 0
+          ? 0
+          : nextAfterTargetMs + (ticksAfterTargetToFull - 1) * intervalMs;
+        var secondsAfterTargetToFull = Math.ceil(msAfterTargetToFull / 1000);
+        var targetFullAtMs = future ? nowMs + diffMs + msAfterTargetToFull : nowMs;
+
+        var status;
+        if (!hasTarget) status = 'invalid';
+        else if (!future) status = 'past';
+        else if (rawForecast > rules.max) status = 'over';
+        else if (secondsAfterTargetToFull <= rules.normalWindowSeconds) status = 'normal';
+        else status = 'low';
+
+        return {
+          status: status,
+          future: future,
+          secondsLeft: secondsLeft,
+          ticks: ticks,
+          recoverableTotal: recoverableTotal,
+          ticksToFullFromZero: ticksToFullFromZero,
+          reserve: reserve,
+          usable: usable,
+          rawForecast: rawForecast,
+          predicted: predicted,
+          gap: gap,
+          overflowBy: overflowBy,
+          canAvoidOverflow: overflowBy > 0 && usable >= overflowBy,
+          ticksAfterTargetToFull: ticksAfterTargetToFull,
+          nextAfterTargetMs: nextAfterTargetMs,
+          msAfterTargetToFull: msAfterTargetToFull,
+          secondsAfterTargetToFull: secondsAfterTargetToFull,
+          targetFullAtMs: targetFullAtMs,
+          ticksToFullFromNow: ticksToFullFromNow,
+          earliestFullMs: earliestFullMs,
+          nextSeconds: nextSeconds,
+          current: current
+        };
+      }
+
+      return Object.freeze({
+        RULES: RULES,
+        STAMINA_RULES: STAMINA_RULES,
+        advanceClock: advanceClock,
+        advanceStaminaClock: advanceStaminaClock,
+        calculatePlan: calculatePlan,
+        calculateStaminaPlan: calculateStaminaPlan,
+        clamp: clamp,
+        formatCountdown: formatCountdown,
+        formatLocalInput: formatLocalInput,
+        nextStaminaClaimMs: nextStaminaClaimMs,
+        parseCountdown: parseCountdown,
+        parseLocalInput: parseLocalInput,
+        staminaClaimAtOffset: staminaClaimAtOffset,
+        staminaFullAtMs: staminaFullAtMs
+      });
+    });
+  </script>
+
+  <script>
+    (function () {
+      'use strict';
+      var core = window.RecoveryCore;
+      var RULES = core.RULES;
+      var STAMINA_RULES = core.STAMINA_RULES;
+      if (!core || !RULES || !STAMINA_RULES) return;
+
+      var els = {
+        form: document.getElementById('plannerForm'),
+        currentInput: document.getElementById('currentInput'),
+        currentRange: document.getElementById('currentRange'),
+        nextTickInput: document.getElementById('nextTickInput'),
+        nextTickShell: document.getElementById('nextTickShell'),
+        tickError: document.getElementById('tickError'),
+        targetInput: document.getElementById('targetInput'),
+        targetPreview: document.getElementById('targetPreview'),
+        resetSample: document.getElementById('resetSample'),
+        resultPanel: document.getElementById('resultPanel'),
+        statusBadge: document.getElementById('statusBadge'),
+        heroNumber: document.getElementById('heroNumber'),
+        heroUnit: document.getElementById('heroUnit'),
+        heroMessage: document.getElementById('heroMessage'),
+        usableValue: document.getElementById('usableValue'),
+        usableHint: document.getElementById('usableHint'),
+        targetValue: document.getElementById('targetValue'),
+        targetHint: document.getElementById('targetHint'),
+        countdownValue: document.getElementById('countdownValue'),
+        recoveryDetail: document.getElementById('recoveryDetail'),
+        afterTargetDetail: document.getElementById('afterTargetDetail'),
+        earliestDetail: document.getElementById('earliestDetail'),
+        footNote: document.getElementById('footNote'),
+        liveClock: document.getElementById('liveClock'),
+        liveDate: document.getElementById('liveDate'),
+        zoneLabel: document.getElementById('zoneLabel'),
+        staminaReminder: document.getElementById('staminaReminder'),
+        staminaBadge: document.getElementById('staminaBadge'),
+        staminaAtMost: document.getElementById('staminaAtMost'),
+        staminaMessage: document.getElementById('staminaMessage'),
+        staminaInput: document.getElementById('staminaInput'),
+        staminaRange: document.getElementById('staminaRange'),
+        staminaCurrentValue: document.getElementById('staminaCurrentValue'),
+        staminaPredictedValue: document.getElementById('staminaPredictedValue'),
+        staminaNextClaim: document.getElementById('staminaNextClaim'),
+        staminaFullAt: document.getElementById('staminaFullAt'),
+        resetStaminaSample: document.getElementById('resetStaminaSample'),
+        sharedTargetCard: document.getElementById('sharedTargetCard'),
+        sharedTargetDisplay: document.getElementById('sharedTargetDisplay'),
+        sharedTargetHint: document.getElementById('sharedTargetHint'),
+        goToTarget: document.getElementById('goToTarget')
+      };
+
+      var pad = function (number) { return String(number).padStart(2, '0'); };
+      var weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      var statusLabels = {
+        over: '心力保留过多',
+        normal: '心力保留正常',
+        low: '心力保留较少',
+        past: '目标已过',
+        invalid: '等待目标时刻'
+      };
+
+      function nowSecond() {
+        return Math.floor(Date.now() / 1000) * 1000;
+      }
+
+      function formatNumber(value) {
+        return Number(value).toLocaleString('zh-CN');
+      }
+
+      function formatClock(ms) {
+        var date = new Date(ms);
+        return pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+      }
+
+      function formatDate(ms) {
+        var date = new Date(ms);
+        return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + weekdays[date.getDay()];
+      }
+
+      function formatDateTime(ms, nowMs) {
+        var date = new Date(ms);
+        var sameYear = new Date(nowMs).getFullYear() === date.getFullYear();
+        var prefix = sameYear ? '' : date.getFullYear() + '年';
+        return prefix + (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + weekdays[date.getDay()] + ' ' +
+          pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+      }
+
+      function formatShortTime(ms, nowMs) {
+        var date = new Date(ms);
+        var sameYear = new Date(nowMs).getFullYear() === date.getFullYear();
+        return (sameYear ? '' : date.getFullYear() + '年') + (date.getMonth() + 1) + '月' + date.getDate() + '日 ' +
+          pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+      }
+
+      function formatDuration(totalSeconds) {
+        var seconds = Math.max(0, Math.floor(totalSeconds));
+        var days = Math.floor(seconds / 86400);
+        var hours = Math.floor((seconds % 86400) / 3600);
+        var minutes = Math.floor((seconds % 3600) / 60);
+        var rest = seconds % 60;
+        var pieces = [];
+        if (days) pieces.push(days + ' 天');
+        if (hours || days) pieces.push(hours + ' 小时');
+        pieces.push(minutes + ' 分');
+        pieces.push(rest + ' 秒');
+        return pieces.join(' ');
+      }
+
+      var initialNow = nowSecond();
+      var state = {
+        anchorMs: initialNow,
+        current: 568,
+        nextMs: 137000,
+        targetMs: initialNow + (137 + 31 * 480) * 1000
+      };
+      var staminaState = {
+        anchorMs: initialNow,
+        current: 1100
+      };
+      var lastRenderedSecond = null;
+      var timeZone = '';
+      try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (error) { timeZone = ''; }
+      els.zoneLabel.textContent = timeZone || '本地时间';
+      els.targetInput.value = core.formatLocalInput(state.targetMs);
+
+      function syncClock(nowMs) {
+        state = Object.assign({}, state, core.advanceClock(state, nowMs, RULES));
+      }
+
+      function syncStamina(nowMs) {
+        staminaState = Object.assign({}, staminaState, core.advanceStaminaClock(staminaState, nowMs, STAMINA_RULES));
+      }
+
+      function setStaminaCurrent(value, nowMs) {
+        syncStamina(nowMs);
+        staminaState.current = core.clamp(Math.round(value), 0, STAMINA_RULES.max);
+        staminaState.anchorMs = nowMs;
+      }
+
+      function setCurrent(value, nowMs) {
+        syncClock(nowMs);
+        state.current = core.clamp(Math.round(value), 0, RULES.max);
+        state.anchorMs = nowMs;
+      }
+
+      function setNextMs(value, nowMs) {
+        syncClock(nowMs);
+        state.nextMs = value;
+        state.anchorMs = nowMs;
+      }
+
+      function setTickError(show) {
+        els.tickError.hidden = !show;
+        els.nextTickShell.classList.toggle('is-invalid', show);
+        els.nextTickInput.setAttribute('aria-invalid', show ? 'true' : 'false');
+      }
+
+      function setStatus(status) {
+        var normalized = statusLabels[status] ? status : 'invalid';
+        var panelClass = 'panel result status-' + normalized;
+        var badgeClass = 'status-badge ' + normalized;
+        var label = statusLabels[normalized];
+        if (els.resultPanel.className !== panelClass) els.resultPanel.className = panelClass;
+        if (els.statusBadge.className !== badgeClass) els.statusBadge.className = badgeClass;
+        if (els.statusBadge.textContent !== label) els.statusBadge.textContent = label;
+      }
+
+      function renderPlan(plan, nowMs) {
+        var valid = plan.status !== 'invalid' && plan.status !== 'past';
+        var max = RULES.max;
+        var perTick = RULES.recoveryPerTick;
+        setStatus(plan.status);
+        els.heroNumber.textContent = valid ? formatNumber(plan.reserve) : '—';
+        els.heroUnit.textContent = valid ? '点心心' : '待设定';
+
+        if (plan.status === 'invalid') {
+          els.heroMessage.textContent = '请选择一个有效的目标日期与时间，下面会立刻算出此刻至少保留多少心力。';
+        } else if (plan.status === 'past') {
+          els.heroMessage.textContent = '目标时刻需要晚于当前时间。请重新选一个未来的时间点，或点「自然回满时刻」快速设定。';
+        } else if (plan.status === 'over' && plan.canAvoidOverflow) {
+          els.heroMessage.innerHTML = '按当前心力不消耗，到目标时刻会超出满值 <strong>' + plan.overflowBy + ' 点</strong>，属于心力保留过多。现在至少用掉 <strong>' +
+            plan.usable + ' 点</strong>，把心力降到 ' + plan.reserve + ' 点即可刚好回满。';
+        } else if (plan.status === 'over') {
+          els.heroMessage.innerHTML = '目标时间太远：即使心力从 <strong>0 点</strong>开始恢复，也会在目标前回满，属于心力保留过多。请把目标时刻提前。';
+        } else if (plan.status === 'normal' && plan.gap === 0) {
+          els.heroMessage.innerHTML = '到目标时刻预计正好 <strong>600 / 600</strong>，无需再等恢复，属于心力保留正常。';
+        } else if (plan.status === 'normal') {
+          els.heroMessage.innerHTML = '到目标时刻预计 <strong>' + plan.predicted + ' / 600</strong>，还差 <strong>' + plan.gap +
+            ' 点</strong>；从目标时刻起再用 ' + formatDuration(plan.secondsAfterTargetToFull) + ' 即可补满，不超过 2 小时，属于心力保留正常。';
+        } else {
+          els.heroMessage.innerHTML = '到目标时刻预计 <strong>' + plan.predicted + ' / 600</strong>，还差 <strong>' + plan.gap +
+            ' 点</strong>；从目标时刻起还需 ' + formatDuration(plan.secondsAfterTargetToFull) + ' 才能补满，超过 2 小时，属于心力保留较少。';
+        }
+
+        els.usableValue.textContent = valid ? formatNumber(plan.usable) : '—';
+        els.targetValue.textContent = valid ? formatNumber(plan.predicted) : '—';
+        els.countdownValue.textContent = valid ? core.formatCountdown(plan.secondsLeft) : '--:--:--';
+        els.recoveryDetail.textContent = valid
+          ? formatNumber(plan.ticks) + ' 次 × ' + perTick + ' 点 = +' + formatNumber(plan.recoverableTotal) + ' 点'
+          : '—';
+        els.afterTargetDetail.textContent = !valid
+          ? '—'
+          : (plan.status === 'over'
+            ? '目标前已回满'
+            : (plan.gap === 0 ? '无需再补（0 秒）' : formatDuration(plan.secondsAfterTargetToFull)));
+        els.earliestDetail.textContent = !valid ? '—' : (plan.current >= max ? '现在已经满值' : formatShortTime(plan.earliestFullMs, nowMs));
+
+        if (!valid) {
+          els.usableHint.textContent = '—';
+          els.targetHint.textContent = '—';
+          els.footNote.textContent = '填入未来的目标时刻后，这里会给出心力保留状态、预计心力与可自由使用的心力。';
+        } else if (plan.status === 'over' && plan.canAvoidOverflow) {
+          els.usableHint.textContent = '至少用掉 ' + plan.overflowBy + ' 点可避免溢出';
+          els.targetHint.textContent = '不消耗会超出满值 ' + plan.overflowBy + ' 点';
+          els.footNote.textContent = '不消耗时预计会超过 600 上限；按「最多可自由使用」消耗后，目标时刻正好回到 600。';
+        } else if (plan.status === 'over') {
+          els.usableHint.textContent = '可全部使用，但仍会提前回满';
+          els.targetHint.textContent = '目标前就会达到满值';
+          els.footNote.textContent = '从 0 点回满也只需 ' + plan.ticksToFullFromZero + ' 次恢复；目标超过这个时长后，必然提前回满。';
+        } else if (plan.status === 'normal') {
+          els.usableHint.textContent = '没有可提前消耗的余量';
+          els.targetHint.textContent = plan.gap === 0 ? '无需再补，刚好满值' : '还差 ' + plan.gap + ' 点，可在 2 小时内补满';
+          els.footNote.textContent = '从目标时刻起，剩余心力能在 2 小时以内补满即属正常；落在目标时刻的恢复点照常计入。';
+        } else {
+          els.usableHint.textContent = '没有可提前消耗的余量';
+          els.targetHint.textContent = '还差 ' + plan.gap + ' 点，补满超过 2 小时';
+          els.footNote.textContent = '从目标时刻起超过 2 小时才能补满即属保留较少；可把目标时刻后移，或提高当前心力。';
+        }
+      }
+
+      function renderStamina(nowMs) {
+        syncStamina(nowMs);
+        var active = document.activeElement;
+        if (active !== els.staminaInput) els.staminaInput.value = String(staminaState.current);
+        els.staminaRange.value = String(staminaState.current);
+        els.staminaRange.style.setProperty('--fill', ((staminaState.current / STAMINA_RULES.max) * 100).toFixed(2) + '%');
+
+        var plan = core.calculateStaminaPlan({
+          nowMs: nowMs,
+          targetMs: state.targetMs,
+          current: staminaState.current,
+          rules: STAMINA_RULES
+        });
+        var valid = plan.status !== 'invalid' && plan.status !== 'past';
+        var max = STAMINA_RULES.max;
+        var tone = 'state-muted';
+        var badge = '等待目标时刻';
+        var message = '';
+
+        if (plan.status === 'invalid') {
+          message = '请在上方选择一个有效的共同目标时刻，这里会提醒你现在至多保留多少体力。';
+        } else if (plan.status === 'past') {
+          badge = '目标已过';
+          message = '共同目标时刻需要晚于当前时间，请在上方重新选择，或点心力区的「自然回满时刻」快速设定。';
+        } else if (plan.status === 'over' && plan.canAvoidOverflow) {
+          tone = 'state-over';
+          badge = '需消耗 ' + formatNumber(plan.overflowBy) + ' 点';
+          message = '当前 <strong>' + formatNumber(plan.current) + ' 点</strong>，比保留上限多 <strong>' + formatNumber(plan.overflowBy) +
+            ' 点</strong>；现在至少消耗 <strong>' + formatNumber(plan.overflowBy) + ' 点</strong>、降到 ' + formatNumber(plan.atMostReserve) +
+            ' 点，目标前 ' + plan.claims + ' 次领取共 +' + formatNumber(plan.recoverableTotal) + ' 点，消耗后到目标正好 ' +
+            formatNumber(max) + ' / ' + formatNumber(max) + '。';
+        } else if (plan.status === 'over') {
+          tone = 'state-warn';
+          badge = plan.fillsBeforeTarget ? '会更早回满' : '仍会溢出';
+          if (plan.fillsBeforeTarget) {
+            message = '当前 <strong>' + formatNumber(plan.current) + ' 点</strong>，而保留上限已是 <strong>0 点</strong>。仅靠消耗无法避免溢出：即使把体力全部用完，仅靠目标前的 ' +
+              plan.claims + ' 次领取，也会在目标前回满。请把目标时刻提前。';
+          } else {
+            message = '当前 <strong>' + formatNumber(plan.current) + ' 点</strong>，而保留上限已是 <strong>0 点</strong>。即使把体力全部用完，目标前 ' +
+              plan.claims + ' 次领取也会让体力达到 ' + formatNumber(plan.recoverableTotal) + ' 点并封顶，仍会溢出 <strong>' +
+              formatNumber(plan.recoverableTotal - max) + ' 点</strong>恢复量。';
+          }
+        } else if (plan.gap === 0) {
+          tone = 'state-ok';
+          if (plan.claims === 0) {
+            badge = '当前已是满值';
+            message = '当前已是 <strong>' + formatNumber(max) + ' / ' + formatNumber(max) + ' 满值</strong>，目标前也没有新的领取机会，保持即可。';
+          } else {
+            badge = '到点正好满值';
+            message = '当前 <strong>' + formatNumber(plan.current) + ' 点</strong>，加上目标前 ' + plan.claims + ' 次领取共 +' +
+              formatNumber(plan.recoverableTotal) + ' 点，到目标时刻正好 <strong>' + formatNumber(max) + ' / ' + formatNumber(max) + '</strong>。';
+          }
+        } else {
+          tone = 'state-ok';
+          badge = plan.claims > 0 ? '当前未超上限' : '目标前无领取';
+          if (plan.claims === 0) {
+            message = '当前 <strong>' + formatNumber(plan.current) + ' 点</strong>，未超过保留上限 <strong>' + formatNumber(plan.atMostReserve) +
+              ' 点</strong>；目标前没有新的领取机会，预计仍为 <strong>' + formatNumber(plan.predicted) + ' / ' + formatNumber(max) + '</strong>，还差 ' + formatNumber(plan.gap) + ' 点。';
+          } else {
+            message = '当前 <strong>' + formatNumber(plan.current) + ' 点</strong>，未超过保留上限 <strong>' + formatNumber(plan.atMostReserve) +
+              ' 点</strong>；目标前还有 ' + plan.claims + ' 次领取（共 +' + formatNumber(plan.recoverableTotal) + ' 点），预计 <strong>' +
+              formatNumber(plan.predicted) + ' / ' + formatNumber(max) + '</strong>，还差 ' + formatNumber(plan.gap) + ' 点。';
+          }
+        }
+
+        var className = 'stamina-reminder ' + tone;
+        if (els.staminaReminder.className !== className) els.staminaReminder.className = className;
+        if (els.staminaBadge.textContent !== badge) els.staminaBadge.textContent = badge;
+        els.staminaAtMost.textContent = valid ? formatNumber(plan.atMostReserve) : '—';
+        if (els.staminaMessage.innerHTML !== message) els.staminaMessage.innerHTML = message;
+        els.staminaCurrentValue.textContent = formatNumber(plan.current);
+        els.staminaPredictedValue.textContent = valid ? formatNumber(plan.predicted) : '—';
+        els.staminaNextClaim.textContent = formatShortTime(plan.nextClaimMs, nowMs);
+        els.staminaFullAt.textContent = plan.current >= max ? '现在已经满值' : formatShortTime(plan.earliestFullMs, nowMs);
+
+        if (!Number.isFinite(state.targetMs)) {
+          els.sharedTargetDisplay.textContent = '尚未设定';
+          els.sharedTargetHint.textContent = '请在上方选择共同的目标时刻（精确到秒）。';
+          els.sharedTargetCard.classList.add('is-muted');
+        } else {
+          els.sharedTargetDisplay.textContent = formatDateTime(state.targetMs, nowMs);
+          els.sharedTargetHint.textContent = plan.future
+            ? '只在上方设定一次，心力与体力按同一时刻同步计算。'
+            : '这个共同目标已经是过去时刻，请在上方重新选择。';
+          els.sharedTargetCard.classList.toggle('is-muted', !plan.future);
+        }
+      }
+
+      function paint(nowMs, force) {
+        if (!force && lastRenderedSecond === nowMs) return;
+        lastRenderedSecond = nowMs;
+        var active = document.activeElement;
+
+        if (active !== els.currentInput) els.currentInput.value = String(state.current);
+        els.currentRange.value = String(state.current);
+        els.currentRange.style.setProperty('--fill', ((state.current / RULES.max) * 100).toFixed(2) + '%');
+        if (active !== els.nextTickInput) els.nextTickInput.value = core.formatCountdown(state.nextMs / 1000);
+
+        els.liveClock.textContent = formatClock(nowMs);
+        els.liveDate.textContent = formatDate(nowMs);
+        els.targetInput.min = core.formatLocalInput(nowMs);
+
+        var plan = core.calculatePlan({
+          nowMs: nowMs,
+          targetMs: state.targetMs,
+          current: state.current,
+          nextMs: state.nextMs,
+          rules: RULES
+        });
+        renderPlan(plan, nowMs);
+        renderStamina(nowMs);
+
+        if (plan.status === 'invalid') {
+          els.targetPreview.textContent = '请选择一个有效的日期与时间（精确到秒）。';
+          els.targetPreview.classList.add('is-muted');
+        } else {
+          var zoneText = timeZone ? ' · ' + timeZone : '';
+          els.targetPreview.textContent = '目标：' + formatDateTime(state.targetMs, nowMs) + zoneText +
+            (plan.future ? ' · 倒计时 ' + formatDuration(plan.secondsLeft) : ' · 已经是过去时刻');
+          els.targetPreview.classList.toggle('is-muted', !plan.future);
+        }
+      }
+
+      els.currentInput.addEventListener('input', function () {
+        if (els.currentInput.value === '') return;
+        var value = Number(els.currentInput.value);
+        if (!Number.isFinite(value)) return;
+        var nowMs = nowSecond();
+        setCurrent(value, nowMs);
+        paint(nowMs, true);
+      });
+      els.currentInput.addEventListener('blur', function () {
+        var nowMs = nowSecond();
+        syncClock(nowMs);
+        paint(nowMs, true);
+      });
+      els.currentInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          els.currentInput.blur();
+        }
+      });
+
+      els.currentRange.addEventListener('input', function () {
+        var nowMs = nowSecond();
+        setCurrent(Number(els.currentRange.value), nowMs);
+        paint(nowMs, true);
+      });
+
+      document.querySelectorAll('[data-adjust]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          var nowMs = nowSecond();
+          syncClock(nowMs);
+          setCurrent(state.current + Number(button.dataset.adjust), nowMs);
+          paint(nowMs, true);
+        });
+      });
+
+      els.nextTickInput.addEventListener('input', function () {
+        var seconds = core.parseCountdown(els.nextTickInput.value);
+        if (seconds === null || seconds < 1) {
+          setTickError(true);
+          return;
+        }
+        setTickError(false);
+        var nowMs = nowSecond();
+        setNextMs(seconds * 1000, nowMs);
+        paint(nowMs, true);
+      });
+      els.nextTickInput.addEventListener('blur', function () {
+        setTickError(false);
+        var nowMs = nowSecond();
+        syncClock(nowMs);
+        paint(nowMs, true);
+      });
+      els.nextTickInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          els.nextTickInput.blur();
+        }
+      });
+
+      els.targetInput.addEventListener('input', function () {
+        state.targetMs = core.parseLocalInput(els.targetInput.value);
+        paint(nowSecond(), true);
+      });
+      els.targetInput.addEventListener('change', function () {
+        state.targetMs = core.parseLocalInput(els.targetInput.value);
+        paint(nowSecond(), true);
+      });
+
+      document.querySelectorAll('[data-preset]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          var nowMs = nowSecond();
+          syncClock(nowMs);
+          var needed = state.current >= RULES.max ? 0 : Math.ceil((RULES.max - state.current) / RULES.recoveryPerTick);
+          var targetMs = nowMs + state.nextMs + Math.max(0, needed - 1) * RULES.intervalSeconds * 1000;
+          state.targetMs = targetMs;
+          els.targetInput.value = core.formatLocalInput(targetMs);
+          paint(nowMs, true);
+        });
+      });
+
+      els.resetSample.addEventListener('click', function () {
+        var nowMs = nowSecond();
+        state.anchorMs = nowMs;
+        state.current = 568;
+        state.nextMs = 137000;
+        state.targetMs = nowMs + (137 + 31 * RULES.intervalSeconds) * 1000;
+        els.targetInput.value = core.formatLocalInput(state.targetMs);
+        setTickError(false);
+        paint(nowMs, true);
+      });
+
+      els.staminaInput.addEventListener('input', function () {
+        if (els.staminaInput.value === '') return;
+        var value = Number(els.staminaInput.value);
+        if (!Number.isFinite(value)) return;
+        var nowMs = nowSecond();
+        setStaminaCurrent(value, nowMs);
+        paint(nowMs, true);
+      });
+      els.staminaInput.addEventListener('blur', function () {
+        var nowMs = nowSecond();
+        syncStamina(nowMs);
+        paint(nowMs, true);
+      });
+      els.staminaInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          els.staminaInput.blur();
+        }
+      });
+
+      els.staminaRange.addEventListener('input', function () {
+        var nowMs = nowSecond();
+        setStaminaCurrent(Number(els.staminaRange.value), nowMs);
+        paint(nowMs, true);
+      });
+
+      document.querySelectorAll('[data-stamina-adjust]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          var nowMs = nowSecond();
+          syncStamina(nowMs);
+          setStaminaCurrent(staminaState.current + Number(button.dataset.staminaAdjust), nowMs);
+          paint(nowMs, true);
+        });
+      });
+
+      els.goToTarget.addEventListener('click', function () {
+        var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        els.targetInput.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+        els.targetInput.focus({ preventScroll: true });
+      });
+
+      els.resetStaminaSample.addEventListener('click', function () {
+        var nowMs = nowSecond();
+        staminaState.anchorMs = nowMs;
+        staminaState.current = 1100;
+        paint(nowMs, true);
+      });
+
+      els.form.addEventListener('submit', function (event) { event.preventDefault(); });
+      paint(nowSecond(), true);
+      window.setInterval(function () {
+        var nowMs = nowSecond();
+        if (nowMs === lastRenderedSecond) return;
+        syncClock(nowMs);
+        paint(nowMs, false);
+      }, 250);
+    })();
+  </script>
+</body>
+</html>
